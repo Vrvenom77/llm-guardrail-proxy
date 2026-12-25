@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+# Recorded responses may hold private data. Review them, then remove this line to commit them for CI.
+fixtures/
