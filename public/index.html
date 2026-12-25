@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guardrail Proxy</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f6;--card:#fff;--ink:#14213d;--mute:#5b6780;--line:#cfd7e3;--ok:#0f7b6c;--bad:#b42344}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1729;--card:#18233b;--ink:#e8edf7;--mute:#9ba8c2;--line:#2c3a59;--ok:#4fd1b8;--bad:#ff7b95}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:24px 16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:1.5rem;margin:0}
+button{font:inherit;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:inherit;cursor:pointer}
+.budget{margin:24px 0}
+.budget strong{font-size:2rem;font-variant-numeric:tabular-nums}
+.bar{height:14px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);width:0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));border-block:1px solid var(--line);padding:12px 0}
+dt{color:var(--mute)}dd{margin:0;font-size:1.4rem}
+.scroll{overflow-x:auto;background:var(--card);border-radius:6px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line)}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+</style>
+<main>
+  <header><div><h1>Guardrail Proxy</h1><span id="mode">Connecting…</span></div><button id="reset">Reset counters</button></header>
+  <section class="budget">
+    <p><strong id="used">0</strong> of <span id="max">0</span> tokens used</p>
+    <div class="bar"><i id="fill"></i></div>
+  </section>
+  <dl id="stats"></dl>
+  <div class="scroll"><table>
+    <thead><tr><th>Time</th><th>Model</th><th>Status</th><th>Source</th><th>Tokens</th><th>Redacted</th><th>Reason</th></tr></thead>
+    <tbody id="log"></tbody>
+  </table></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text, className: cls || '' });
+async function refresh() {
+  try {
+    const s = await (await fetch('/api/state')).json();
+    $('mode').textContent = `Mode: ${s.mode}. Per-request limit: ${s.maxRequest.toLocaleString()} tokens`;
+    $('used').textContent = s.used.toLocaleString();
+    $('max').textContent = s.maxTotal.toLocaleString();
+    const pct = Math.min(100, s.used / s.maxTotal * 100);
+    $('fill').style.width = pct + '%';
+    $('fill').style.background = pct > 80 ? 'var(--bad)' : 'var(--ok)';
+    $('stats').replaceChildren(...[['Requests', s.requests], ['Blocked or failed', s.blocked], ['Replayed', s.replayed],
+      ['Items redacted', s.redactions], ['Saved fixtures', s.fixtures]].map(([k, v]) => {
+      const d = el('div', ''); d.append(el('dt', k), el('dd', v)); return d;
+    }));
+    const rows = s.log.map((e) => {
+      const tr = el('tr', '');
+      tr.append(el('td', new Date(e.time).toLocaleTimeString()), el('td', e.model),
+        el('td', e.status, e.status < 300 ? 'ok' : 'bad'), el('td', e.source),
+        el('td', e.tokens), el('td', e.redactions), el('td', e.note || ''));
+      return tr;
+    });
+    if (!rows.length) {
+      const tr = el('tr', ''), td = el('td', 'No requests yet. Point your SDK at this address to see them here.');
+      td.colSpan = 7; tr.append(td); rows.push(tr);
+    }
+    $('log').replaceChildren(...rows);
+  } catch { $('mode').textContent = 'Proxy not reachable. Run npm start.'; }
+}
+$('reset').onclick = async () => { await fetch('/api/reset', { method: 'POST', headers: { 'x-guard-ui': '1' } }); refresh(); };
+refresh(); setInterval(refresh, 2000);
+</script>
+</html>
