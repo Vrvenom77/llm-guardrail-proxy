@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "required": ["sentiment", "confidence"],
+  "additionalProperties": false,
+  "properties": {
+    "sentiment": { "type": "string", "enum": ["positive", "neutral", "negative"] },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}
